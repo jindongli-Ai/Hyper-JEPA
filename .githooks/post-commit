@@ -1,0 +1,14 @@
+#!/bin/sh
+# Opt in per clone with git config --local core.hooksPath .githooks
+set -eu
+if [ "$(git symbolic-ref -q --short HEAD || true)" != main ]; then exit 0; fi
+python_path=$(git config --local --get hyperjepa.python || true)
+if [ -n "$python_path" ]; then
+    exec "$python_path" tools/sync_main.py
+elif command -v py >/dev/null 2>&1 && py -3 -V >/dev/null 2>&1; then
+    exec py -3 tools/sync_main.py
+elif command -v python3 >/dev/null 2>&1; then
+    exec python3 tools/sync_main.py
+else
+    exec python tools/sync_main.py
+fi

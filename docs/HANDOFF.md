@@ -1,0 +1,56 @@
+# 换电脑后如何继续 Hyper-JEPA
+
+[首页](../README.md) · [方法](PIPELINE.md) · [实验台账](EXPERIMENTS.md) · [逐种子结果](RESULTS.md) · [复现](REPRODUCE.md) · [版本记录](../CHANGELOG.md)
+
+## 先恢复上下文
+
+```bash
+git clone https://github.com/jindongli-Ai/Hyper-JEPA.git
+cd Hyper-JEPA
+git status -sb
+git log -3 --oneline
+```
+
+已有工作区先检查未提交改动，再执行 `git fetch origin main`。本地干净且能快进时用 `git merge --ff-only origin/main`。打开仓库根目录，让 Codex 阅读 [AGENTS.md](../AGENTS.md) 和本页。可以直接给它这句话。
+
+> 继续 Hyper-JEPA。先比对 GitHub 最新提交与本地工作区，再核对实验机实际队列、可用卡和已验证的模型。按实验台账推进。每完成一个版本就更新文档、测试、同步并核对远端提交。
+
+GitHub 保存代码、协议和汇总。训练数据、权重、原始日志、逐局结果及连接凭据在私有环境中单独保管。新设备需要单独获得实验机访问权限。无法连接时仍可从公开材料阅读方法、复现合成实验、做代码检查，不能凭旧快照判断队列已停止。
+
+## 当前阶段
+
+- D01 使用 Cube-S 与 Scene 的训练集，留出完整轨迹作为开发集。两个任务各有 3 个训练种子，5 个主模型，另各有 2 个单种子消融。34 个模型各训练一次、评估一次，加上 6 个标签生成作业、2 个复位审计，共 76 个作业。报告中的模型进度与调度器的作业进度分开看。
+- [结果页](RESULTS.md)顶部有时间和验证数。先看全体、再看初始未达标的子集。首次记录时两个任务分别有 32/50、43/50 个窗口初始未达标，原始动作回放在这两组都达到 100%。新协议要重新审计。
+- 第一件事是对照 `hyp_graph`、`hyp_time`、`euc_graph`、`euc_time` 的共同训练种子。结合 [实验台账](EXPERIMENTS.md) 确认最值得复查的失败。下一步优先检验固定候选下的选择质量和候选覆盖。尚未解封独立测试集。
+- 当前运行使用环境专用启动器。公开版把解释器、设备、缓存和跨作业锁目录改为可配置项。已有队列使用原工作目录与原参数续跑。避免用新克隆直接覆盖在跑的目录。
+
+## 实验机检查与归档
+
+从实际运行目录执行，解释器与环境变量见[复现说明](REPRODUCE.md)。第一条只读状态。看到旧快照时核对进程、日志、断点和完成标记，先排除重复启动。
+
+```bash
+python -B engine/status.py
+python -B engine/full_report.py --verify-checkpoints
+```
+
+- 若汇总退出码为 2，检查 `run/full_report.json` 的 `errors`、任务清单、完成标记和权重摘要。保留上次有效快照，记录失败原因。禁止把失效或尚未评估的模型记为零分。
+- 把复核后的 `run/full_report.json` 通过私有连接取回本地 `results/full_dev/full_report.json`，执行 `python -B tools/render_results.py`。脚本只把汇总输出到 [RESULTS.md](RESULTS.md)。核对共同种子、分母、排除项和配对差。结论改变时给台账追加一条有日期的判断。只改了生成时间无需发布。
+- 曾因共享盘写满中断。**40 GiB 是暂停派发的剩余空间阈值**。可用空间和配额要在实际挂载点上复查。恢复版原子写状态，空间不足时暂存到节点缓存。缓存随节点释放而消失。状态脚本会选时间较新的记录。
+- `PAUSE` 暂缓新任务。`STOP` 使调度器停止派发并请求训练保存退出。恢复要确认旧进程已退出，使用原有参数和有效断点，保留历史日志。不要清掉在用的缓存、唯一可恢复的权重和支撑论文数字的逐局记录。
+
+## 每个版本怎么发
+
+Git 钩子由每个克隆单独启用。先读 [钩子](../.githooks/post-commit) 和 [同步脚本](../tools/sync_main.py)，检查本机是否已有钩子。未配置其他钩子时执行以下命令。
+
+```bash
+git config --local core.hooksPath .githooks
+python tools/sync_main.py --check
+```
+
+默认从环境寻找 Python 3。也可以用 `git config --local hyperjepa.python "/absolute/path/to/python"` 指定本机解释器。该路径只存在本地 Git 配置中。原生推送需要可用的 GitHub 网络连接和本机已授权的 Git 身份。
+
+1. 每个能独立复查的版本都更新 [CHANGELOG](../CHANGELOG.md)、方法或实验记录。按文件暂存，执行 `git diff --cached --check` 和 `git diff --cached`，确认没有敏感内容。
+2. 用 `git commit -m "Hyper-JEPA vX.Y.Z · 这次改了什么"` 完成版本。钩子只在本地 `main` 提交后运行，只允许目标仓库和规定路径，逐个检查尚未同步的提交，使用普通快进推送。它不暂存、不监控每次文件保存，也不替代人工保密检查。
+3. 对照 `git rev-parse HEAD` 与 `git ls-remote origin refs/heads/main`。钩子失败时本地提交仍在。核实原因并执行 `python tools/sync_main.py` 重试。`--check` 只做离线检查，本地 `origin/main` 可能过时。
+4. Git 传输不可用时，让有权限的 Codex 用 GitHub 连接器读取远端、核对上个版本，再按原有提交顺序发布相同文件树。发布前后核对父提交、树和远端分支。连接器创建的提交可能有不同 SHA，保留本地历史以核对，禁止强推覆盖新提交。
+5. 另一个人或另一台机器已经更新时先合并核对，解决分歧后再发。换机前务必从 GitHub 确认已收到提交。

@@ -30,6 +30,7 @@ PAUSE
 # Local configuration and notes from the original workstation
 /.local/
 /status.ps1
+/planned_runs.csv
 /运行说明.md
 /首轮实验记录.md
 /研究方案与实验协议.md
