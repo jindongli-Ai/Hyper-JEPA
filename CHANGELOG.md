@@ -2,7 +2,11 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.0 · 2026-12-31
+## v0.5.1 · 2026-12-31
+
+- [实验台账](docs/EXPERIMENTS.md)核对 D11 两个任务的训练与开发轨迹、窗口和更新次数。利用另外两张卡并行复核 22,500 步的中间权重，Cube-S 23/50，Scene 14/50。沿用既有开发窗口，不增加独立样本数，100 轮基线仍在训练中。
+
+## [v0.5.0](https://github.com/jindongli-Ai/Hyper-JEPA/commit/cb983a7dcb9d347d3b035fbc00b226dd33bb83f7) · 2026-12-31
 
 - 先校准 ProWorld 基线，冻结后每次只改一个模块。补充[执行顺序](docs/EXPERIMENTS.md)、[复现与恢复](docs/REPRODUCE.md)及交接说明。
 - D10 核验 12 组、600 局。保留 D01 模型与窗口，将每次搜索候选评估数从 1,000 增至 9,000，双曲时间组 Cube-S 和 Scene 分别增加 2.00、3.33 个百分点。该预算下双曲图与时间相差 +4.00、−0.67 个百分点，均无法确认稳定增益。
