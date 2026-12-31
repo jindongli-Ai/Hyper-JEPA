@@ -139,3 +139,15 @@ done
 ```
 
 D02 按任务核对 `rows_sha256`，读取每个 `horizons` 条目的 `metric_rgb_retrieval`。D03 按任务核对 `protocol_sha256`，将模型的 `sha256` 与 D01 的 `checkpoint_sha256` 比对。按 `initially_unsolved.without_recorded` 汇总。带原示范的 `with_recorded` 单列。两项都不计入 D01 的闭环分数。
+
+## 6. 复现规划和动作排序对照
+
+D04 到 D06 的命令和计算预算见[规划实验](PLANNING.md)。D07 依赖 D01 预热权重、标签和已验证的窗口。按实际分配的设备修改卡号。
+
+```bash
+"$T" -B engine/test_action_rank.py
+"$T" -B engine/action_queue.py --gpus 0 --dry-run
+"$T" -Bu engine/action_queue.py --gpus 0 --hours 2
+```
+
+调度器固定种子 42，在两个任务上各训练双曲图与欧氏图并按 D01 设置评估，保存到 `run/d07/` 和 `eval/d07/`。它核对预热检查点、清单和标签元数据，首次保存输入摘要，重启时重新核对。原运行使用 `--trainer` 指向与该版本训练代码相同的独立副本以保留旧入口。新克隆默认直接使用 `engine/train.py`。训练和评估采用相同的模型定义。

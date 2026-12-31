@@ -76,6 +76,40 @@ class World(nn.Module):
         return self.post(x[:,-1]).float()
 
 
+def action_rank(model, history, actions, target):
+    """D07. Compare two actions from the same context against the logged next frame.
+
+    A different block can have an equivalent outcome. Ignore near-identical
+    actions, and treat this as a surrogate, never as a simulator failure label.
+    """
+    if len(actions) < 2 or actions.ndim != 3 or actions.shape[1] != 3:
+        raise ValueError("action ranking needs a batch of three-block histories")
+    logged = actions[:, -1:]
+    donor = logged.roll(shifts=1, dims=0)
+    gap = (logged - donor).float().square().mean((1, 2)).sqrt()
+    active = gap >= 0.1
+    # Both branches see identical pixels, past actions and dropout-free
+    # dynamics. Preserve the RNG stream of the original training loss.
+    other = torch.cat((actions[:, :-1], donor), dim=1)
+    training = model.pred.training
+    try:
+        model.pred.eval()
+        with torch.autocast(device_type=history.device.type, dtype=torch.bfloat16,
+                            enabled=history.is_cuda):
+            preds = model.predict(torch.cat((history, history)), torch.cat((actions, other)))
+    finally:
+        model.pred.train(training)
+    with torch.no_grad():
+        goal = model.crit.project(target.detach())
+    true, alt = model.crit.project(preds).chunk(2)
+    delta = model.crit._distance(alt, goal) - model.crit._distance(true, goal)
+    n = active.float().sum().clamp_min(1)
+    loss = (F.softplus(-delta / 0.15) * active).sum() / n
+    return dict(action_rank=loss, action_coverage=active.float().mean(),
+                action_gap=(delta.detach() * active).sum() / n,
+                action_accuracy=((delta.detach() > 0) & active).float().sum() / n)
+
+
 def sigreg(z,n):
     # Gaussian characteristic-function test over random unit projections.
     z=z.float()
@@ -107,6 +141,11 @@ def save(out,model,opt,meta,step):
 
 
 def run(a):
+    rank_weight = getattr(a, "action_rank_weight", 0.)
+    if not math.isfinite(rank_weight) or rank_weight < 0 or (rank_weight and a.arm == 'warm'):
+        raise ValueError("use a finite, nonnegative rank weight only for geometry arms")
+    if not rank_weight:
+        vars(a).pop('action_rank_weight', None)  # preserve D01 resume metadata
     out=Path(a.out)
     out.mkdir(parents=True,exist_ok=True)
     if (out/'DONE').exists():return
@@ -222,6 +261,11 @@ def run(a):
             terms={'loss':F.mse_loss(pred,z[:,3])}
         else:
             terms=model.crit(pred,z[:,3],z[:,2],z[:,4],z[:,5],dd[idx])
+            if rank_weight:
+                blocks = acts[row[idx, None]+ao].reshape(len(idx),3,-1)
+                extra = action_rank(model, z[:, :3], blocks, z[:, 3])
+                terms.update(extra)
+                terms['loss'] = terms['loss'] + rank_weight * extra['action_rank']
             if a.arm.endswith('_local'):
                 # Competing hypothesis. A 2-block label alone may be insufficient
                 # for a 1-block decision. Compare both lags at fixed total weight.
@@ -266,6 +310,7 @@ if __name__=='__main__':
                     steps=0,save_every=1000,projections=1024,stride=5).items():
         p.add_argument('--'+k.replace('_','-'),type=int,default=v)
     p.add_argument('--lr',type=float,default=3e-5)
+    p.add_argument('--action-rank-weight',type=float,default=0.)
     p.add_argument('--cache-dir',default='/dev/shm/hj27')
     p.add_argument('--init')
     p.add_argument('--labels')
