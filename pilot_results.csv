@@ -1,0 +1,7 @@
+random_step_probability,train_paths_per_graph,pairs,time_ties_pct,time_backward_pct,time_not_strict_pct,same_id_pct,time_error_after_dropping_same_id_pct,kept_pct,time_error_on_kept_pct,vote_error_on_kept_pct,flips
+0.0,80,9600,0.0,0.0,0.0,0.0,0.0,59.83,0.0,0.02,1
+0.0,240,9600,0.0,0.0,0.0,0.0,0.0,89.12,0.0,0.02,2
+0.25,80,9600,25.72,1.53,27.25,17.12,12.22,51.03,2.27,0.04,109
+0.25,240,9600,25.72,1.53,27.25,17.12,12.22,68.92,2.16,0.0,143
+0.5,80,9600,44.22,5.25,49.47,29.7,28.12,39.02,9.42,0.08,353
+0.5,240,9600,44.22,5.25,49.47,29.7,28.12,53.55,9.32,0.0,479
