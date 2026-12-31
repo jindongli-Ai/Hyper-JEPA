@@ -151,3 +151,30 @@ D04 到 D06 的命令和计算预算见[规划实验](PLANNING.md)。D07 依赖 
 ```
 
 调度器固定种子 42，在两个任务上各训练双曲图与欧氏图并按 D01 设置评估，保存到 `run/d07/` 和 `eval/d07/`。它核对预热检查点、清单和标签元数据，首次保存输入摘要，重启时重新核对。原运行使用 `--trainer` 指向与该版本训练代码相同的独立副本以保留旧入口。新克隆默认直接使用 `engine/train.py`。训练和评估采用相同的模型定义。
+
+## 7. 复核同状态动作排序和跨轨迹表现
+
+D07 用 `"$T" -B engine/rank_report.py --out run/d07_summary.json` 汇总。脚本逐一核对权重、预热来源、动作排序权重、训练步数、标签、同一批开发集窗口与每局评估开销。
+
+D08 固定使用 D01 模型，权重不再训练。在 D01 闭环未用过的开发轨迹中抽取新窗口，原 CEM 和平滑 CEM 都在这批新起点上重算。共享锁、显存和磁盘条件同 D05，D07 退出后才能启动 D08 的评估队列。先生成清单和独立审计。
+
+```bash
+"$T" -B engine/confirm_dev.py --prepare-only
+for task in cube scene; do
+  D=data/visual-scene-play-v0.npz
+  if [[ $task == cube ]]; then D=data/visual-cube-single-play-v0.npz; fi
+  CUDA_VISIBLE_DEVICES=0 MUJOCO_EGL_DEVICE_ID=0 "$S" -Bu engine/env_eval.py "$D" \
+    --cache-dir "$HYPER_JEPA_CACHE" --task "$task" --count 50 --window-seed 20261231 \
+    --manifest "run/d08/$task.jsonl" --output "eval/d08_${task}_audit.jsonl"
+done
+```
+
+先按 D01 门槛检查 50 个窗口的回放和随机动作。回放使用原轨迹的动作，属于复位诊断。随机动作执行预算与学习模型一致。主分析保留全部 50 个窗口。
+
+```bash
+"$T" -B engine/confirm_dev.py --dry-run --gpus 0
+"$T" -Bu engine/confirm_dev.py --gpus 0 --hours 2
+"$T" -B engine/confirm_report.py --verify-checkpoints --out run/d08_summary.json
+```
+
+将 D07 和 D08 汇总私下复制到本地 `results/planning/`，执行 `python -B tools/render_followup.py` 生成可公开的汇总。该工具要求两个实验都完整且已通过检查。
