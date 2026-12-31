@@ -1,7 +1,9 @@
-"""D05/D06 paired dev results relative to the same D01 checkpoint and windows.
+"""D05/D06/D10 versus D01 and D12 versus D10 on identical dev checkpoints and windows.
 
 python engine/compare_planners.py --out run/d05_summary.json
 python engine/compare_planners.py --variants smooth --out run/d06_summary.json
+python engine/compare_planners.py --variants full --verify-checkpoints --out run/d10_summary.json
+python engine/compare_planners.py --variants full_smooth --verify-checkpoints --out run/d12_summary.json
 python engine/compare_planners.py --self-test
 """
 import argparse
@@ -18,7 +20,8 @@ else:
 
 # horizon, blocks executed between replans, CEM iterations
 PLANS = {"d01": (5, 5, 10), "fast": (5, 1, 2), "short": (1, 1, 10),
-         "frequent": (5, 1, 10), "smooth": (5, 5, 10)}
+         "frequent": (5, 1, 10), "smooth": (5, 5, 10), "full": (5, 5, 30),
+         "full_smooth": (5, 5, 30)}
 ARMS = ("hyp_graph", "euc_time", "hyp_time", "euc_graph")
 DATA = {"cube": "visual-cube-single-play-v0.npz", "scene": "visual-scene-play-v0.npz"}
 
@@ -38,17 +41,18 @@ def load(folder, task, seed, arm, mode, verify=False):
     cd.check(next(iter(rows.values()))["dataset"] == DATA[task], "dataset")
     cd.check((sig["horizon"], sig["replan"], sig["iterations"]) == PLANS[mode],
              "unexpected planner")
-    cd.check(sig["population"] == 100 and sig["elite"] == 10 and sig["bf16"] is True
-             and opts["env_batch"] == 4 and opts["chunk"] == 512 and opts["preset"] == "dev",
+    expected = (300, 30, "full") if mode in ("full", "full_smooth") else (100, 10, "dev")
+    cd.check((sig["population"], sig["elite"], opts["preset"]) == expected
+             and sig["bf16"] is True and opts["env_batch"] == 4 and opts["chunk"] == 512,
              "unexpected CEM protocol")
-    if mode == "smooth":
+    if mode in ("smooth", "full_smooth"):
         cd.check(opts.pop("rho") == 0.8 and opts.pop("planner") == "ar1"
                  and opts.pop("smooth_script_sha256") == fr.digest(Path(__file__).with_name("smooth_eval.py")),
                  "smooth policy")
     # D01 auto resolved to bf16. Passing --manifest omits its Path from options.
     cd.check(opts.pop("precision") in ("auto", "bf16"), "precision")
     opts.pop("manifest", None)
-    for k in ("horizon", "replan", "iterations"):
+    for k in ("horizon", "replan", "iterations", "population", "elite", "preset"):
         opts.pop(k)
     cd.check(sum(r["candidate_block_predictions"] for r in rows.values())
              == summary["candidate_block_predictions"], "compute accounting")
@@ -83,17 +87,20 @@ def report(args, root=Path("eval")):
     result = dict(verified=0, planned=0, missing=[], invalid=[], tasks={},
                   training_seeds=args.seeds, verify_checkpoints=args.verify_checkpoints,
                   bootstrap=dict(unit="source_episode", reps=args.reps, seed=args.seed,
-                                 estimand="candidate minus D01, pp; fixed common training and planner seeds"))
+                                 estimand="candidate minus reference, pp; fixed common training and planner seeds"),
+                  reference={m: ("D10" if m == "full_smooth" else "D01") for m in args.variants})
     for task in DATA:
         budget = 50 if task == "cube" else 100
         tables = result["tasks"][task] = {}
         controls = {}
         anchor = None
+        label_arms = {}
         for mode in args.variants:
-            phase = "d06" if mode == "smooth" else "d05"
+            phase = {"smooth": "d06", "full": "d10", "full_smooth": "d12"}.get(mode, "d05")
             table = tables[mode] = {}
             for arm in args.arms:
-                if mode in ("short", "frequent") and arm != "hyp_graph":
+                if ((mode in ("short", "frequent") and arm != "hyp_graph")
+                        or (mode in ("full", "full_smooth") and arm not in ("hyp_time", "hyp_graph"))):
                     table[arm] = dict(state="not_scheduled")
                     continue
                 pairs = {}
@@ -108,6 +115,13 @@ def report(args, root=Path("eval")):
                             controls[name] = load(root/name, task, seed, arm, "d01", args.verify_checkpoints)
                         base = controls[name]
                         candidate = None
+                        if mode == "full_smooth" and base is not None:
+                            stage = "D10"
+                            full = load(root/"d10"/"full"/name, task, seed, arm, "full")
+                            if full is not None:
+                                cd.check(base[0] == full[0], "D10 control mismatch")
+                                cd.match(base[1], full[1])
+                            base = full
                         if base is not None:
                             stage = "candidate"
                             candidate = load(root/phase/mode/name, task, seed, arm, mode)
@@ -133,11 +147,26 @@ def report(args, root=Path("eval")):
                 entry["state"] = ("complete" if len(pairs) == len(args.seeds) else
                                   "partial" if pairs else "invalid" if entry["invalid"] else "missing")
                 if pairs:
+                    if mode in ("smooth", "full", "full_smooth") and arm in ("hyp_time", "hyp_graph"):
+                        ref = "full" if mode == "full_smooth" else "dev"
+                        for label, index in ((ref, 0), (mode, 1)):
+                            rows = label_arms.setdefault(label, {}).setdefault(arm, {})
+                            rows.update({s: p[index] for s, p in pairs.items()})
                     pooled = stats(pairs, budget, args.reps, args.seed)
                     entry.update(pooled)
                     for seed, pair in pairs.items():
                         entry["per_seed"][str(seed)] = (
                             pooled if len(pairs) == 1 else stats({seed: pair}, budget, args.reps, args.seed))
+        for label, arms in label_arms.items():
+            if len(arms) != 2:
+                continue
+            time, graph = arms["hyp_time"], arms["hyp_graph"]
+            common = [s for s in args.seeds if s in time and s in graph]
+            if common:
+                matched = {s: (time[s], graph[s]) for s in common}
+                contrast = stats(matched, budget, args.reps, args.seed)
+                contrast["seeds"] = common
+                result.setdefault("graph_minus_time", {}).setdefault(task, {})[label] = contrast
     return result
 
 
@@ -158,6 +187,11 @@ def overview(result):
                 print(" ".join(line))
     for item in result["invalid"]:
         print("rejected", item["job"], item["stage"])
+    for task, tables in result.get("graph_minus_time", {}).items():
+        for mode, contrast in tables.items():
+            x = contrast["all"]
+            print(task, mode, "hyp_graph minus hyp_time", contrast["seeds"],
+                  f"{x['gain_pp']:+.2f} pp {x['ci95_pp']}")
 
 
 def self_test():

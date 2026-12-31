@@ -1,4 +1,4 @@
-"""Finite Linux queue for the frozen D05 and D06 dev-only planner comparisons."""
+"""Finite Linux queue for D05, D06, D10 and D12 dev-only planner comparisons."""
 import argparse
 import datetime
 import fcntl
@@ -16,15 +16,20 @@ SIM = os.environ.get("HYPER_JEPA_SIM_PYTHON", sys.executable)
 LOCK_DIR = Path(os.environ["HYPER_JEPA_LOCK_DIR"]) if os.environ.get("HYPER_JEPA_LOCK_DIR") else None
 
 ARMS = ("hyp_graph", "euc_time", "hyp_time", "euc_graph")
-# horizon, replan (5-step blocks), iterations. Population 100, elite 10.
+# horizon, replan (5-step blocks), iterations.
 PLANS = {"fast": (5, 1, 2), "short": (1, 1, 10), "frequent": (5, 1, 10),
-         "smooth": (5, 5, 10)}
+         "smooth": (5, 5, 10), "full": (5, 5, 30), "full_smooth": (5, 5, 30)}
+PHASES = {"d05": ("fast", "short", "frequent"), "d06": ("smooth",),
+          "d10": ("full",), "d12": ("full_smooth",)}
 
 
 def jobs(phase):
     for seed in (42, 1337, 3407):
-        for variant in (("fast", "short", "frequent") if phase == "d05" else ("smooth",)):
-            for arm in ARMS if variant in ("fast", "smooth") else ("hyp_graph",):
+        for variant in PHASES[phase]:
+            arms = ARMS if variant in ("fast", "smooth") else ("hyp_graph",)
+            if phase in ("d10", "d12"):
+                arms = ("hyp_time", "hyp_graph")
+            for arm in arms:
                 for task in ("scene", "cube"):
                     yield variant, task, seed, arm
 
@@ -32,18 +37,19 @@ def jobs(phase):
 def build(phase, job):
     variant, task, seed, arm = job
     name = f"{task}{seed}_{arm}"
-    script = "smooth_eval" if phase == "d06" else "plan_eval"
+    script = "smooth_eval" if phase in ("d06", "d12") else "plan_eval"
     horizon, replan, iterations = PLANS[variant]
+    population, elite, preset = (300, 30, "full") if phase in ("d10", "d12") else (100, 10, "dev")
     out = Path("eval", phase, variant, name)
     ref = Path("eval", name)
     cmd = [SIM, "-Bu", f"engine/{script}.py", "--ckpt", f"run/{name}/last.pt",
            "--task", task, "--data", DATA[task], "--cache-dir", str(CACHE),
            "--manifest", str(ref/"windows.jsonl"), "--out", str(out), "--count", "50",
            "--cost", "trajectory", "--precision", "bf16", "--env-batch", "4",
-           "--population", "100", "--elite", "10", "--iterations", str(iterations),
+           "--population", str(population), "--elite", str(elite), "--iterations", str(iterations),
            "--horizon", str(horizon), "--replan", str(replan), "--device", "cuda",
-           "--split", "dev", "--preset", "dev"]
-    if phase == "d06":
+           "--split", "dev", "--preset", preset]
+    if phase in ("d06", "d12"):
         cmd.extend(["--rho", "0.8"])
     return variant+"_"+name, cmd, out, ref
 
@@ -125,7 +131,7 @@ def run(args, lock):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--phase", required=True, choices=("d05", "d06"))
+    p.add_argument("--phase", required=True, choices=PHASES)
     p.add_argument("--gpus", nargs="+", type=int, required=True)
     p.add_argument("--hours", type=float, default=3.)
     p.add_argument("--dry-run", action="store_true")

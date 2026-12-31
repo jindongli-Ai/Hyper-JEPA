@@ -40,8 +40,29 @@ class Block(nn.Module):
         return x+F.dropout(l*self.ff(y*(1+h)+n),.1,self.training)
 
 
+class BlockActionEncoder(nn.Module):
+    """Conv1d acts on channels within each packed action block, never across time."""
+    def __init__(self, channels, width=192):
+        super().__init__()
+        self.mix = nn.Conv1d(channels, 10, 1)
+        self.readout = nn.Sequential(nn.Linear(10, 4*width), nn.SiLU(), nn.Linear(4*width, width))
+
+    def forward(self, actions):
+        mixed = self.mix(actions.transpose(1, 2))
+        return self.readout(mixed.transpose(1, 2))
+
+
+def epoch_lr(base, epoch, epochs, ramp):
+    """Epoch is zero-based. Keep the rate constant within the epoch."""
+    if not (0 < ramp < epochs and 0 <= epoch < epochs):
+        raise ValueError("invalid warmup or epoch")
+    if epoch < ramp:
+        return base * (epoch+1) / ramp
+    return base * .5 * (1 + math.cos(math.pi*(epoch-ramp)/(epochs-ramp)))
+
+
 class World(nn.Module):
-    def __init__(self,adim,arm='warm',size=224,depth=12,pdepth=6):
+    def __init__(self,adim,arm='warm',size=224,depth=12,pdepth=6,action_encoder='mlp'):
         super().__init__()
         d=192
         patch=14 if size%14==0 else 8
@@ -56,7 +77,12 @@ class World(nn.Module):
         self.vit=nn.Sequential(*[Block(d,3,768) for _ in range(depth)])
         self.head=nn.Sequential(nn.LayerNorm(d),nn.Linear(d,2048),nn.BatchNorm1d(2048),nn.GELU(),nn.Linear(2048,d))
         self.time=nn.Parameter(torch.randn(1,3,d)*.02)
-        self.act=nn.Sequential(nn.Linear(5*adim,d),nn.SiLU(),nn.Linear(d,d))
+        if action_encoder == 'conv':
+            self.act = BlockActionEncoder(5*adim, d)
+        elif action_encoder == 'mlp':
+            self.act=nn.Sequential(nn.Linear(5*adim,d),nn.SiLU(),nn.Linear(d,d))
+        else:
+            raise ValueError("unknown action encoder")
         self.pred=nn.ModuleList([Block(d,16,2048,True) for _ in range(pdepth)])
         self.post=nn.Sequential(nn.LayerNorm(d),nn.Linear(d,2048),nn.GELU(),nn.Linear(2048,d))
         self.crit=GeometryLoss(geometry='hyperbolic' if arm.startswith('hyp') else 'euclidean')
@@ -128,7 +154,8 @@ def restore(path):
 def load_model(path,device):
     entry=restore(path)
     meta=entry['meta']
-    model=World(**{k:meta[k] for k in ('adim','arm','size','depth','pdepth')})
+    model=World(**{k:meta[k] for k in ('adim','arm','size','depth','pdepth')},
+                action_encoder=meta.get('action_encoder', 'mlp'))
     model.load_state_dict(entry['state'])
     return model.to(device).eval(),meta
 
@@ -141,6 +168,14 @@ def save(out,model,opt,meta,step):
 
 
 def run(a):
+    encoder = getattr(a, 'action_encoder', 'mlp')
+    ramp = getattr(a, 'epoch_warmup', 0)
+    if ramp and (a.steps or not 0 < ramp < a.epochs):
+        raise ValueError("epoch warmup requires a fixed epoch schedule with a shorter warmup")
+    if not ramp:
+        vars(a).pop('epoch_warmup', None)
+    if encoder == 'mlp':
+        vars(a).pop('action_encoder', None)
     rank_weight = getattr(a, "action_rank_weight", 0.)
     if not math.isfinite(rank_weight) or rank_weight < 0 or (rank_weight and a.arm == 'warm'):
         raise ValueError("use a finite, nonnegative rank weight only for geometry arms")
@@ -183,7 +218,7 @@ def run(a):
     if a.arm=='hyp_none':directions=np.zeros(len(tr),dtype=np.int8)
     assert len(tr)>=a.batch and len(tr)==len(directions)
     meta={**vars(a),'adim':int(ds.action_dim)}
-    model=World(ds.action_dim,a.arm,a.size,a.depth,a.pdepth)
+    model=World(ds.action_dim,a.arm,a.size,a.depth,a.pdepth,action_encoder=encoder)
     ok=np.isin(ds.episode,ds.episode_ids)&(ds.step<ds.ends[ds.episode]-ds.begins[ds.episode])
     model.amu.copy_(torch.as_tensor(ds.actions[ok].mean(0)))
     model.asd.copy_(torch.as_tensor(ds.actions[ok].std(0)).clamp_min(.01))
@@ -252,7 +287,10 @@ def run(a):
         if i%epoch_steps==0 or i==start:
             gen=torch.Generator(device='cuda').manual_seed(a.seed+100003*(i//epoch_steps))
             perm=torch.randperm(len(tr),generator=gen,device='cuda')
-        lr=a.lr*min((i+1)/warm,.5+.5*math.cos(math.pi*max(0,i-warm)/max(1,steps-warm)))
+        if ramp:
+            lr=epoch_lr(a.lr,i//epoch_steps,a.epochs,ramp)
+        else:
+            lr=a.lr*min((i+1)/warm,.5+.5*math.cos(math.pi*max(0,i-warm)/max(1,steps-warm)))
         opt.param_groups[0]['lr']=lr
         idx=perm[(i%epoch_steps)*a.batch:((i%epoch_steps)+1)*a.batch]
         opt.zero_grad(set_to_none=True)
@@ -311,6 +349,8 @@ if __name__=='__main__':
         p.add_argument('--'+k.replace('_','-'),type=int,default=v)
     p.add_argument('--lr',type=float,default=3e-5)
     p.add_argument('--action-rank-weight',type=float,default=0.)
+    p.add_argument('--action-encoder',choices=('mlp','conv'),default='mlp')
+    p.add_argument('--epoch-warmup',type=int,default=0,help='positive enables epoch-level warmup and cosine')
     p.add_argument('--cache-dir',default='/dev/shm/hj27')
     p.add_argument('--init')
     p.add_argument('--labels')

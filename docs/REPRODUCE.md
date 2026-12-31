@@ -189,3 +189,24 @@ done
 "$T" -Bu engine/warm_control.py --gpus 0 --hours 2
 "$T" -B engine/warm_control.py --report run/d09_summary.json
 ```
+
+## 9. ProWorld 基线校准
+
+**D10 已完成。** 依赖 D01 各自的权重和开发窗口。下面的调度命令只用于从头复核，已有结果直接调用报告脚本。D10 仍使用开发数据，`full` 只改变 CEM 搜索预算。
+
+```bash
+"$T" -B engine/plan_queue.py --phase d10 --gpus 0 --dry-run
+"$T" -Bu engine/plan_queue.py --phase d10 --gpus 0 --hours 3
+"$T" -B engine/compare_planners.py --variants full --verify-checkpoints --out run/d10_summary.json
+```
+
+**D11 先复核时间监督。** 在仓库根目录设置上文的 T、S、HYPER_JEPA_CACHE。仿真环境必须能导入 ogbench，若使用本地依赖目录，将它加入 PYTHONPATH。每条命令在指定物理卡上运行一个任务，训练结束后自动在 D01 首批窗口上执行完整搜索。当前任务已启动，换机器时先检查进程，勿重复提交。默认参数仍保留 D01 的模型与调度，D11 显式启用卷积和逐轮调度。
+
+```bash
+export T S HYPER_JEPA_CACHE
+"$T" -B engine/test_protocol.py
+bash engine/calibrate.sh cube 0
+bash engine/calibrate.sh scene 0
+```
+
+训练以 2,500 次更新为间隔保存断点，最后一次更新也保存。用同一条命令恢复时保持代码、目录、参数和数据一致。若更换实验环境，先复核输入与恢复元数据。D12 只读核对使用 `--variants full_smooth`，参考组为 D10。D12 暂停派发，禁止将缺失种子计为失败。
