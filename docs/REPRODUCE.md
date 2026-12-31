@@ -115,3 +115,27 @@ done
 每个任务共用种子 20261230 生成的 50 个开发窗口。Cube 与 Scene 的目标偏移分别为 25、50 步，执行预算为 50、100 步。预热模型用终点 L2，其余模型用轨迹代价。原动作回放仅验证状态恢复。
 
 分别报告全部窗口和初始未达标子集。配对差只取共同训练种子，按源轨迹整簇重采样 10,000 次。区间不涵盖重新训练带来的波动。开发集结果不能支持 SOTA 结论。详见[方法与评估流程](PIPELINE.md)及[结果页](RESULTS.md)。
+
+## 5. 复现 D02 多步检索和 D03 固定候选
+
+在完整开发队列结束后运行。沿用前面的环境和数据目录，示例使用一张已分配的物理卡。先确认全部 24 个几何模型都已通过检查。两个诊断无需重新训练。
+
+```bash
+export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 MUJOCO_EGL_DEVICE_ID=0
+for task in cube scene; do
+  D=data/visual-scene-play-v0.npz
+  if [[ $task == cube ]]; then D=data/visual-cube-single-play-v0.npz; fi
+  ckpts=()
+  for seed in 42 1337 3407; do
+    for arm in euc_time euc_graph hyp_time hyp_graph; do
+      ckpts+=("run/${task}${seed}_${arm}/last.pt")
+    done
+  done
+  "$T" engine/rollout_check.py --ckpt "${ckpts[@]}" --cache-dir "$HYPER_JEPA_CACHE" \
+    --count 512 --seed 617 --batch 64 --gallery-size 128 --out "run/diag_${task}_rollout.json"
+  "$S" engine/action_probe.py --task "$task" --data "$D" --cache-dir "$HYPER_JEPA_CACHE" \
+    --ckpt "${ckpts[@]}" --window-seed 20261230 --donor-seed 17 --out "eval/diag_${task}_d03"
+done
+```
+
+D02 按任务核对 `rows_sha256`，读取每个 `horizons` 条目的 `metric_rgb_retrieval`。D03 按任务核对 `protocol_sha256`，将模型的 `sha256` 与 D01 的 `checkpoint_sha256` 比对。按 `initially_unsolved.without_recorded` 汇总。带原示范的 `with_recorded` 单列。两项都不计入 D01 的闭环分数。

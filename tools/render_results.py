@@ -67,9 +67,35 @@ def effect(row):
     if row["gain_pp"] is None:
         return "未完成"
     ci = row["ci95_pp"]
-    interval = f"［{ci[0]:.2f}, {ci[1]:.2f}］" if ci else "（区间不可估）"
+    interval = f"［{ci[0] or 0:.2f}, {ci[1] or 0:.2f}］" if ci else "（区间不可估）"
     value = row["gain_pp"]
     return (f"{value:+.2f}" if value else "0.00") + " " + interval
+
+
+def averages(tasks):
+    """Keep partial runs out of the cross-task summary."""
+    if not all(tasks[t]["core_complete"] for t in ("cube", "scene")):
+        return []
+    lines = ["## 三个训练种子的平均成功率", "",
+             "单位为 %。± 后为训练种子间的样本标准差。每个种子重复使用相同窗口。"
+             "下方的配对差区间则反映对源轨迹重新抽样的波动。", "",
+             "| 模型 | Cube-S 全部 | Cube-S 初始未达标 | Scene 全部 | Scene 初始未达标 |",
+             "|---|---:|---:|---:|---:|"]
+    for arm in CORE:
+        cells = []
+        for task in ("cube", "scene"):
+            model = tasks[task]["models"][arm]
+            for name in SUBSETS:
+                row = model[name]
+                if not row["n"]:
+                    cells.append("无样本")
+                else:
+                    value = f"{row['mean_sr_pct']:.2f}"
+                    if row["sd_pp"] is not None:
+                        value += f" ± {row['sd_pp']:.2f}"
+                    cells.append(value)
+        lines.append(f"| `{arm}` | " + " | ".join(cells) + " |")
+    return lines + [""]
 
 
 def section(task, data, seeds):
@@ -79,7 +105,7 @@ def section(task, data, seeds):
     random = random_score(data)
     if "random" in data["models"]:
         random = "成功局数为 " + random
-    lines = [f"## {task.title()}", "",
+    lines = ["## Cube-S" if task == "cube" else "## Scene", "",
              f"已验证 **{data['verified']}/{len(CORE)*len(seeds)+len(EXTRA)}** 个模型，{progress}。"
              f"随机策略（`random`）**{random}**。", ""]
     if data["errors"]:
@@ -125,6 +151,7 @@ def render(report):
         "各训练种子共用同一批窗口和一份随机动作对照。"
         f"`hyp_drop` 和 `hyp_filter` 只安排种子 {seeds[0]}。", "",
     ]
+    lines += averages(tasks)
     for task in ("cube", "scene"):
         lines += section(task, tasks[task], seeds)
     lines += [
@@ -145,7 +172,7 @@ def main():
     args = p.parse_args()
     text = render(json.loads(args.input.read_text(encoding="utf8")))
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(text, encoding="utf8")
+    args.out.write_text(text, encoding="utf8", newline="\n")
 
 
 if __name__ == "__main__":
