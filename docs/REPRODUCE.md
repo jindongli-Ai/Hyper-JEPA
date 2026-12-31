@@ -178,3 +178,14 @@ done
 ```
 
 将 D07 和 D08 汇总私下复制到本地 `results/planning/`，执行 `python -B tools/render_followup.py` 生成可公开的汇总。该工具要求两个实验都完整且已通过检查。
+
+## 8. 预热控制与动作统计
+
+使用训练环境运行。训练动作统计只载入动作和轨迹边界。D09 复用两批既有清单，第一批的原始预热结果直接读 D01。另跑 18 个评估，每项 50 局。报告需要 D01、D06、D08 的对照文件和对应权重。单卡执行时按实际设备编号修改。
+
+```bash
+"$T" -B engine/action_stats.py
+"$T" -B engine/warm_control.py --dry-run
+"$T" -Bu engine/warm_control.py --gpus 0 --hours 2
+"$T" -B engine/warm_control.py --report run/d09_summary.json
+```
