@@ -2,7 +2,11 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.2 · 2027-01-01
+## v0.5.3 · 2027-01-01
+
+- 更正 [ProWorld 公开状态](docs/PROWORLD.md)，固定 GitHub 和 Hugging Face 来源。记录默认数据、目标函数、规划与评估流程的差异和缺少的 Scene 配置。[权重提取工具](tools/proworld_weights.py)已校验 310 个数值数组。尚未完成模型前向与闭环评估，D11 原始成绩不变。
+
+## [v0.5.2](https://github.com/jindongli-Ai/Hyper-JEPA/commit/6719ee1db5d38d3f95d98262e8eee0374e0c5fa3) · 2027-01-01
 
 - [D11 最终结果](docs/EXPERIMENTS.md#d11-最终结果)核验通过。两个任务完成 100 轮，使用种子 42 和 D10 原开发清单。Cube-S 最终 27/50，Scene 最终 11/50。Scene 相比 D10 同种子少赢 6 局，优先检查首次规划。尚未达到复现目标，D12 保持暂停。
 
