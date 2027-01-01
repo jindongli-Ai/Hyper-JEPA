@@ -36,4 +36,46 @@ python tools/proworld_weights.py downloads/proworld-26eef828/lewm_hyperbolic_epo
   --out downloads/proworld-26eef828/author_state.npz
 ```
 
-**尚未验证模型前向或成功率。** 该 NPZ 只保存数值，不含网络计算图或训练配置。下一步在隔离环境按公开代码构建原模型，严格比对键名、形状及前向输出。先核对权重与任务、数据预处理、目标帧索引和成功判定，再跑闭环。公开默认配置、对齐论文的独立实现、后续方法改动分开记账。上表列出的差异尚不能解释性能差距。
+## P01 · 用作者模型在 CUDA 上评估
+
+该 NPZ 只保存数值。使用包内 `train_hyperbolic.py` 的原始构造函数和默认配置重建网络。检查点没有任务名与训练种子，也没有快照新版的两个属性 `tangent_stabilization`、`trm_metric`，沿用公开默认值。不要直接反序列化第三方模型对象。
+
+**前向已验证。** A800 上用 [probe](../tools/proworld_probe.py) 核对 310/310 个键、形状、类型与加载后的张量值。用两张合成输入图与 8 条候选动作验证原模型的 `get_cost`，包含起点的预测双曲表示形状为 `[1, 8, 6, 193]`。相同动作得到相同代价，全部代价有限，范围为 1.3526 至 5.0994。这里只检查模型能否正常计算。
+
+### 可复查的环境和输入
+
+本次使用 Linux、Python 3.12、PyTorch 2.11.0+cu128、torchvision 0.26.0+cu128、NumPy 1.26.4、Lightning 2.6.1、Transformers 4.57.6、huggingface-hub 0.36.2、Hydra 1.3.2、scikit-learn 1.7.2、h5py 3.16.0、hdf5plugin 7.1.0、MuJoCo 3.3.0、Gymnasium 1.4.0、OGBench 1.2.2、pygame 2.6.1、pymunk 6.11.1、shapely 2.1.2。使用 [stable-worldmodel 0.0.6](https://pypi.org/project/stable-worldmodel/0.0.6/) 和 [stable-pretraining 0.1.6](https://pypi.org/project/stable-pretraining/0.1.6/)，保留原版求解器接口和 ViT 参数名。这是实测环境，作者未提供完整依赖锁。
+
+1. 固定上文的工程压缩包及摘要。使用其中的 `le-wm-main` 作为源码目录，确保 `train.py`、`convert_visual_npz_to_h5.py`、`module.py`、`config` 等依赖均可见。
+2. 获取 [Cube Expert 固定版本](https://huggingface.co/datasets/quentinll/lewm-cube/tree/02a19a67a0dc8c9d6215f89c19e0a597691e152a) 的 `cube_single_expert.tar.zst`，大小 46,184,624,478 字节，SHA-256 为 `3725d6a01abd492164441ef0a27e588f52b94a118fab56b96987b1a34a6c2600`。将包内 101,942,558,720 字节的 `cube_single_expert.h5` 放进 `$STABLEWM_HOME/ogbench/`。
+3. 在独立环境中使用以下命令。指定的权重目录与每次评估输出目录必须为新目录。运行前先检查显存和磁盘。预跑也会使用完整的规划预算。
+
+```bash
+set -e
+export STABLEWM_HOME="$PWD/cache" MUJOCO_GL=egl WANDB_MODE=disabled
+src="$PWD/downloads/proworld-26eef828/le-wm-main"
+python -m unittest tools.test_proworld_cube
+python tools/proworld_probe.py --src "$src" \
+  --npz downloads/proworld-26eef828/author_state.npz --out "$STABLEWM_HOME/p01"
+python tools/proworld_cube.py --src "$src" --count 2 --seed 42 --out eval/p01/smoke42
+for seed in 42 1337 3407
+do
+  python tools/proworld_cube.py --src "$src" --seed "$seed" --out "eval/p01/eval$seed"
+done
+```
+
+[评估审计](../tools/proworld_cube.py) 直接调用包内 `eval_hyperbolic.py`，采用 `hyperbolic_cube` 默认值，指定 CUDA、数值权重、种子和输出位置。保留作者 CEM 的批量 1，避免改变随机数分配。读取每步的模拟器状态，检查起始关节位置、速度、目标位置及四元数，核对 4 cm 距离条件与终止信号。保留 `cases.npz`、`audit.json`、`author.txt`，仅在作者脚本返回且核验通过后写入 `DONE`。记录与结果见[实验台账](EXPERIMENTS.md#p01--作者公开版本的-cube-s-复核)。
+
+## P02 和 P03 · 训练通路与预算
+
+沿用上述环境和数据，使用 [训练启动脚本](../tools/proworld_train.py)。单卡短跑实测使用原入口加显式配置路径和相同的训练参数。脚本将这些操作整理成命令，调整了 Hydra 日志目录，为每个进程选择设备，拒绝覆盖旧目录。每次使用新名称。四卡命令在单节点 4 张可用 GPU 上运行。
+
+```bash
+python tools/proworld_train.py --src "$src" --name p02_check --steps 3 --workers 2
+python -m torch.distributed.run --standalone --nproc_per_node=4 \
+  tools/proworld_train.py --src "$src" --name p03_check --steps 6 --workers 1
+```
+
+- 设定 Lightning 和作者配置种子 42，保留每卡 128、默认优化器、调度器类型和损失。用单个完整 HDF5 关闭分片解析，读取 6 帧。用 GPU 和 bf16 混合精度，关闭在线日志，单进程显存分配上限默认为设备的 29%。通过参数可以按硬件调整。短跑限制训练步数和验证批数，会影响调度进度，不能拿来评测论文。
+- 核对 `lewm_hyperbolic_losses.txt` 的训练、验证记录及全局步数。用 `torch.load(..., weights_only=True, map_location="cpu")` 读取本次生成的 `*_state.ckpt` 的 `state_dict`。其中 `projector.net.1.num_batches_tracked` 每训练批加 1，`pred_proj.net.1.num_batches_tracked` 每批加 4。验证阶段不累加。计数器统计的是前向调用，存在梯度累积或跳过更新时不能直接等同于优化器步数。
+- 包内未附公开权重对应的运行配置。按当前假设，四卡每进程 128 的更新预算与检查点计数相符。不同数据量、进程数或批量也可能给出相同计数。只有获取或验证训练设置后才能评价复现的一致程度。

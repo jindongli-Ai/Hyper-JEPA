@@ -2,7 +2,11 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.3 · 2027-01-01
+## v0.5.4 · 2027-01-01
+
+- [作者版本复现](docs/PROWORLD.md)已完成 310 个张量的严格加载、原模型前向、Cube Expert 两局预跑和 3 步训练验证。记录真实目标帧、物理复位、初始达标率及权重计数器。新增 CUDA 加载、评估审计、训练检查工具及审计单元测试。已派发三组各 50 局，四卡短跑等待评估结束。完整独立训练尚未开始。
+
+## [v0.5.3](https://github.com/jindongli-Ai/Hyper-JEPA/commit/08caf96a607838b1b369da71f9cd17c421e03a43) · 2027-01-01
 
 - 更正 [ProWorld 公开状态](docs/PROWORLD.md)，固定 GitHub 和 Hugging Face 来源。记录默认数据、目标函数、规划与评估流程的差异和缺少的 Scene 配置。[权重提取工具](tools/proworld_weights.py)已校验 310 个数值数组。尚未完成模型前向与闭环评估，D11 原始成绩不变。
 
