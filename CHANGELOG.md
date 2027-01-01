@@ -2,7 +2,11 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.1 · 2026-12-31
+## v0.5.2 · 2027-01-01
+
+- [D11 最终结果](docs/EXPERIMENTS.md#d11-最终结果)核验通过。两个任务完成 100 轮，使用种子 42 和 D10 原开发清单。Cube-S 最终 27/50，Scene 最终 11/50。Scene 相比 D10 同种子少赢 6 局，优先检查首次规划。尚未达到复现目标，D12 保持暂停。
+
+## [v0.5.1](https://github.com/jindongli-Ai/Hyper-JEPA/commit/8c087fc4031e0f9c78b482f58b5f7cef8c5edca6) · 2026-12-31
 
 - [实验台账](docs/EXPERIMENTS.md)核对 D11 两个任务的训练与开发轨迹、窗口和更新次数。利用另外两张卡并行复核 22,500 步的中间权重，Cube-S 23/50，Scene 14/50。沿用既有开发窗口，不增加独立样本数，100 轮基线仍在训练中。
 

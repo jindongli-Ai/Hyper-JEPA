@@ -200,7 +200,7 @@ done
 "$T" -B engine/compare_planners.py --variants full --verify-checkpoints --out run/d10_summary.json
 ```
 
-**D11 先复核时间监督。** 在仓库根目录设置上文的 T、S、HYPER_JEPA_CACHE。仿真环境必须能导入 ogbench，若使用本地依赖目录，将它加入 PYTHONPATH。每条命令在指定物理卡上运行一个任务，训练结束后自动在 D01 首批窗口上执行完整搜索。当前任务已启动，换机器时先检查进程，勿重复提交。默认参数仍保留 D01 的模型与调度，D11 显式启用卷积和逐轮调度。
+**D11 时间监督已完成。** 以下命令用于从头复现，已有结果无需重复提交。在仓库根目录设置上文的 T、S、HYPER_JEPA_CACHE。仿真环境必须能导入 ogbench，若使用本地依赖目录，将它加入 PYTHONPATH。每条命令在指定物理卡上运行一个任务，训练结束后自动在 D01 首批窗口上执行完整搜索。默认参数仍保留 D01 的模型与调度，D11 显式启用卷积和逐轮调度。
 
 ```bash
 export T S HYPER_JEPA_CACHE
