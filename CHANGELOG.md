@@ -2,7 +2,12 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.7 · 2027-01-01
+## v0.5.8 · 2027-01-01
+
+- 确定[实验优先级](docs/EXPERIMENTS.md#实验协议)。Protocol A 按窗口随机划分训练与验证，作为 ProWorld 复现和逐模块对照的主实验。Protocol B 留出完整轨迹，作为第二优先级补充实验。早期开发结果维持原协议。
+- 核对 P04 四进程配置、前两轮断点和验证损失。当前训练已采用 A，未重启或改动在训作业。B 尚未派发。区分 GeoWorld 式 17 与 ProWorld 自身的锥约束。
+
+## [v0.5.7](https://github.com/jindongli-Ai/Hyper-JEPA/commit/e2599ebf8b84e9fc406901335d398b77f0f26838) · 2027-01-01
 
 - 在[逐项对照](docs/BASELINE_REVIEW.md)中区分原作、LeWM 所链接的公共脚本、ProWorld 发布包与论文实跑证据。补充 Cube GCIQL 随机窗口配置、GeoWorld 的视频级划分限制、H-JEPA 论文与仓库部分四层结果差异。
 - 更正上一版 [H-JEPA 的 Cube 预算](docs/BASELINE_SPLITS.md)。任务生成字段 50，正式评估 30 个环境步。[元数据核查工具](tools/hjepa_tasks.py)验证四份任务包的索引，每包 50 个互异的轨迹与起点组合，Cube 和 Push-T 各涉及 50 和 21 个轨迹 ID。未下载完整张量或重跑模型。

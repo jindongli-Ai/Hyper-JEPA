@@ -1,5 +1,7 @@
 # 复现 Hyper-JEPA 操作任务开发集实验
 
+以下是早期 D 系列开发实验的命令。当前优先执行 [Protocol A 主实验](EXPERIMENTS.md#实验协议)，使用[ProWorld 发布版命令](PROWORLD.md)，接手时先核对 [P04 运行状态](HANDOFF.md#当前阶段)。Protocol B 为第二优先级。
+
 以下命令从项目根目录在 Linux Bash 中执行。先完成环境检查与数据校验，再选择整套运行或单任务复现。两种方式共用输出目录，请勿同时运行。
 
 ## 1. 准备两个 Python 环境
