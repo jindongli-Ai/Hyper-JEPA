@@ -113,3 +113,48 @@ python -m torch.distributed.run --standalone --nproc_per_node=4 \
 ```bash
 python tools/proworld_cube.py --src "$src" --trained42 --seed 42 --count 50 --out eval/p04/eval42
 ```
+
+## P05 · 同权重的规划器对照
+
+复用 P01 的环境、公开权重和三组任务。先运行小规模求解器自测，确认相关系数为零时的动作、方差和随机数状态与原版逐位一致。启用 `--ar1` 后，每个候选从标准正态噪声出发，第一个原始时间步保留，后续执行 $u_t=0.8u_{t-1}+0.6\epsilon_t$。25 步跨块连续，5 个动作维度分别运算。随后仍用原 CEM 的均值和方差缩放。仅替换这一求解器实例的随机采样，检查求解器源码摘要和调用次数。关闭参数即运行原版。
+
+```bash
+python tools/proworld_ar1.py
+for seed in 42 1337 3407; do
+  python tools/proworld_cube.py --src "$src" --seed "$seed" --ar1 --out "eval/p05/eval$seed"
+done
+python tools/proworld_pair.py --base eval/p01 --variant eval/p05
+```
+
+配对脚本重建 150 个窗口，检查初始距离、目标坐标、每步 4 cm 判定及首次成功时刻。每组 50 局有两次规划，共 3,000 批候选。区间按源轨迹整组重采样 10,000 次。单窗口 McNemar 检验只作描述，未计入同轨迹相关性。仅在三组全部审计通过后汇总。
+
+## P06、P07 · 距离精度与训练梯度
+
+在上述 P04 的环境下，以独立进程运行。需要 P04 的 `config.yaml` 和前 3 轮便携权重，P06 还需要 P01 公开参数。输出目录需可写且文件名未占用。
+
+```bash
+python tools/proworld_precision.py --src "$src" --out p06.json
+python tools/proworld_contrast.py --src "$src" --out p07.json
+```
+
+P06 在验证模式下重用投影点，FP64 只用来参照距离计算。P07 在训练模式下复用同一次预测，给 [Lorentz 内积的两次矩阵乘法](https://huggingface.co/datasets/lzhts1/ProWorld/blob/26eef828d49d7319bfc1798d3138773830a49c8a/train_hyperbolic.py#L485)局部关闭自动混合精度。即使输入已转成 FP32，自动混合精度仍可能以 BF16 计算矩阵乘法。相近的大数相减后，正负样本的距离差可能消失。该修改只作用在批内对比项。预测、展开和规划里的逐对距离走另一条路径。冻结权重时这项修改不会直接改变规划动作。
+
+## P08 · 两个副本各训练 64 步
+
+使用独立进程和同一个第 3 轮便携权重。两份模型及 AdamW 状态互相独立，每步共享输入、重置随机种子，检查首步七个其他损失完全相同。两组验证均以 FP32 距离计算交叉熵和严格最近邻。错配动作通过把整个动作上下文沿批次平移一个位置构造。输出保存各步和各验证批摘要，不覆盖原断点。
+
+```bash
+python tools/proworld_short.py --src "$src" --out p08.json
+```
+
+## P09 · 仅用新任务确认
+
+保持 P05 的配置不变，按[台账](EXPERIMENTS.md#p09--新任务独立确认规划收益)确定种子。只运行下列三组，分别保存两种规划器的结果。核验脚本自动重新生成种子清单。
+
+```bash
+for seed in 2027 2029 2037; do
+  python tools/proworld_cube.py --src "$src" --seed "$seed" --out "eval/p09/base/eval$seed"
+  python tools/proworld_cube.py --src "$src" --seed "$seed" --ar1 --out "eval/p09/variant/eval$seed"
+done
+python tools/proworld_confirm.py --base eval/p09/base --variant eval/p09/variant
+```

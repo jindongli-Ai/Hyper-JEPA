@@ -1,9 +1,9 @@
-"""Audit and run the public ProWorld Cube evaluator without changing its policy.
+"""Audit and run the public ProWorld Cube evaluator.
 
 STABLEWM_HOME must contain ogbench/cube_single_expert.h5 and the p01/
 directory created by proworld_probe.py. Keep outputs private. Default to the
 public weights, whose training task and seed are not identified. --trained42
-requires a complete P04 run instead.
+requires a complete P04 run instead. --ar1 selects the P05/P09 sampling ablation.
 """
 import argparse
 import hashlib
@@ -128,7 +128,10 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--count", type=int, choices=(2, 50), default=50)
     parser.add_argument("--trained42", action="store_true")
+    parser.add_argument("--ar1", action="store_true", help="P05/P09: correlated CEM noise only")
     args = parser.parse_args()
+    if args.ar1 and (args.trained42 or args.seed not in (42, 1337, 3407, 2027, 2029, 2037)):
+        parser.error("Use the public checkpoint and a registered P05 or P09 seed")
     src = args.src.resolve()
     sys.path.insert(0, str(src))
     import hydra
@@ -158,7 +161,19 @@ def main():
     original = ev.evaluate_from_dataset_with_progress
 
     def instrumented(world, dataset, **kwargs):
-        return audit(ev, original, world, dataset, out, args.seed, weight=weight, **kwargs)
+        if not args.ar1:
+            return audit(ev, original, world, dataset, out, args.seed, weight=weight, **kwargs)
+        if __package__:
+            from .proworld_ar1 import correlated_sampling
+        else:
+            from proworld_ar1 import correlated_sampling
+        with correlated_sampling(world.policy.solver, 0.8) as noise:
+            metrics = audit(ev, original, world, dataset, out, args.seed, weight=weight, **kwargs)
+        require((noise.solves, noise.draws) == (2, 60 * args.count), "P05 CEM budget")
+        record = dict(planner="ar1", rho=noise.rho, seed=args.seed, solves=noise.solves,
+                      draws=noise.draws, solver_sha256=noise.source_sha)
+        (out / "planner.json").write_text(json.dumps(record, indent=2) + "\n")
+        return metrics
 
     ev.evaluate_from_dataset_with_progress = instrumented
     try:

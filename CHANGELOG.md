@@ -2,7 +2,13 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.8 · 2027-01-01
+## v0.5.9 · 2027-01-01
+
+- 完成 [P05 规划器配对](docs/EXPERIMENTS.md#p05-最终结果)。只改变 CEM 采样，固定 ProWorld 公开权重，Cube Expert 从 122/150 提到 129/150，初始未达标子集从 66/93 提到 72/93。核对 15,000 个环境步，保留种子 42 的退步。P09 已启动。
+- [P06–P08](docs/EXPERIMENTS.md#p06--冻结断点核对对比距离) 比较同一组点的 BF16、FP32 和 FP64 距离，在训练模式复核两侧梯度。两组各短训 64 步，严格命中从 24/1,536 升到 95/1,536，但真实动作预测距离变大。未将修正写入 P04。
+- 增加 P09 的新任务选择与配对审计，固定三组共 150 条评估轨迹，全部与首批评估轨迹互斥。更新[接手步骤](docs/HANDOFF.md)和[复现命令](docs/PROWORLD.md)。通过六项本地测试及原版求解器的零相关一致性自测。
+
+## [v0.5.8](https://github.com/jindongli-Ai/Hyper-JEPA/commit/ec07038419a6d8e6ddbed2574bfe2ee0a0da9af6) · 2027-01-01
 
 - 确定[实验优先级](docs/EXPERIMENTS.md#实验协议)。Protocol A 按窗口随机划分训练与验证，作为 ProWorld 复现和逐模块对照的主实验。Protocol B 留出完整轨迹，作为第二优先级补充实验。早期开发结果维持原协议。
 - 核对 P04 四进程配置、前两轮断点和验证损失。当前训练已采用 A，未重启或改动在训作业。B 尚未派发。区分 GeoWorld 式 17 与 ProWorld 自身的锥约束。
