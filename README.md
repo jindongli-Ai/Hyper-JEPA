@@ -6,7 +6,7 @@
 
 [跨轨迹复核](docs/FOLLOWUP.md) · [规划改进](docs/PLANNER_RESULTS.md) · [初始基线](docs/RESULTS.md) · [试过什么、还没试什么](docs/EXPERIMENTS.md) · [换电脑继续](docs/HANDOFF.md) · [版本记录](CHANGELOG.md)
 
-[ProWorld 复现](docs/PROWORLD.md) · [各篇基线与 H-JEPA 如何划分数据、选取规划任务](docs/BASELINE_SPLITS.md)
+[ProWorld 复现](docs/PROWORLD.md) · [全部基线、GeoWorld 和 H-JEPA 的结果与可比范围](docs/BASELINE_REVIEW.md) · [数据划分源码](docs/BASELINE_SPLITS.md)
 
 ## 一次训练和规划怎么走
 

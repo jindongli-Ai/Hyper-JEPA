@@ -2,7 +2,12 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.6 · 2027-01-01
+## v0.5.7 · 2027-01-01
+
+- 在[逐项对照](docs/BASELINE_REVIEW.md)中区分原作、LeWM 所链接的公共脚本、ProWorld 发布包与论文实跑证据。补充 Cube GCIQL 随机窗口配置、GeoWorld 的视频级划分限制、H-JEPA 论文与仓库部分四层结果差异。
+- 更正上一版 [H-JEPA 的 Cube 预算](docs/BASELINE_SPLITS.md)。任务生成字段 50，正式评估 30 个环境步。[元数据核查工具](tools/hjepa_tasks.py)验证四份任务包的索引，每包 50 个互异的轨迹与起点组合，Cube 和 Push-T 各涉及 50 和 21 个轨迹 ID。未下载完整张量或重跑模型。
+
+## [v0.5.6](https://github.com/jindongli-Ai/Hyper-JEPA/commit/18ee47006f3fc2e2e835ff0f1e57b16ea9ba09d9) · 2027-01-01
 
 - 逐项核对 [ProWorld 表 1 各篇基线、GeoWorld 与 H-JEPA](docs/BASELINE_SPLITS.md)的原文和公开实现，分别记录训练与验证划分、规划任务来源和证据限制。LeWM 与 Sub-JEPA 的默认代码随机划分窗口，H-JEPA 的 Cube 则按完整轨迹留出最后 200 条。
 - 结合 P02 重建的训练索引说明 P04 的适用范围。本次只更新文档，未改变训练或评估。
