@@ -1,10 +1,12 @@
 """Audit and run the public ProWorld Cube evaluator without changing its policy.
 
 STABLEWM_HOME must contain ogbench/cube_single_expert.h5 and the p01/
-directory created by proworld_probe.py. Keep outputs private. The run uses
-the public weights, whose training task and seed are not identified.
+directory created by proworld_probe.py. Keep outputs private. Default to the
+public weights, whose training task and seed are not identified. --trained42
+requires a complete P04 run instead.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -36,7 +38,7 @@ def distances(envs, goals):
     return np.linalg.norm(xyz - goals, axis=1)
 
 
-def audit(ev, original, world, dataset, out, seed, **kwargs):
+def audit(ev, original, world, dataset, out, seed, *, weight="public", **kwargs):
     episodes = np.asarray(kwargs["episodes_idx"], dtype=int)
     starts = np.asarray(kwargs["start_steps"], dtype=int)
     n = len(starts)
@@ -86,7 +88,7 @@ def audit(ev, original, world, dataset, out, seed, **kwargs):
     require(np.isclose(100 * success.mean(), metrics["success_rate"]), "success rate")
     np.savez(out / "cases.npz", episodes=episodes, starts=starts, initial=seen["initial"],
              goals=seen["goals"], distances=steps, terminated=hit, first=first)
-    summary = dict(seed=seed, weight="public", count=n, successes=int(success.sum()),
+    summary = dict(seed=seed, weight=weight, count=n, successes=int(success.sum()),
                    initial_hits=int(near.sum()), successes_from_far=int(success[~near].sum()),
                    count_from_far=int((~near).sum()), distinct_episodes=len(set(episodes)),
                    distinct_windows=len(set(zip(episodes, starts))), goal_delta=24,
@@ -97,23 +99,54 @@ def audit(ev, original, world, dataset, out, seed, **kwargs):
     return metrics
 
 
+def trained_artifact(root):
+    """Reject partial runs and prevent fallback to another epoch or object."""
+    import torch
+    from omegaconf import OmegaConf
+
+    folder = root / "p04_seed42"
+    progress = [json.loads(line) for line in (folder / "progress.jsonl").read_text().splitlines()]
+    require(any(r["stage"] == "epoch_end" and r["epoch"] == 100 and r["step"] == 302300
+                and r["batches"] == 3023 and r["workers"] == 4 for r in progress), "incomplete P04")
+    config = folder / "config.yaml"
+    cfg = OmegaConf.load(config)
+    require(cfg.seed == 42 and cfg.trainer.max_epochs == 100 and cfg.loader.batch_size == 128
+            and cfg.data.dataset.name == "ogbench/cube_single_expert", "P04 config")
+    state_path = folder / "lewm_hyperbolic_epoch_100_state.ckpt"
+    state = torch.load(state_path, map_location="cpu", weights_only=True)["state_dict"]
+    require(len(state) == 310 and all(torch.isfinite(x).all().item() for x in state.values()),
+            "incomplete or non-finite P04 tensors")
+    require(int(state["projector.net.1.num_batches_tracked"]) == 302300
+            and int(state["pred_proj.net.1.num_batches_tracked"]) == 1209200, "training counters")
+    return state_path, config
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--src", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--count", type=int, choices=(2, 50), default=50)
+    parser.add_argument("--trained42", action="store_true")
     args = parser.parse_args()
     src = args.src.resolve()
     sys.path.insert(0, str(src))
     import hydra
     import eval_hyperbolic as ev
 
+    policy = "p01/public"
+    weight = "public"
+    if args.trained42:
+        require(args.seed == 42 and args.count == 50, "P04 evaluation uses seed 42 and 50 cases")
+        state_path, config = trained_artifact(Path(ev.swm.data.utils.get_cache_dir()).resolve())
+        policy = "p04_seed42/lewm_hyperbolic_epoch_100"
+        weight = "p04_seed42:" + hashlib.sha256(state_path.read_bytes()).hexdigest()
+        ev._resolve_policy_artifact_candidates = lambda name, cache: [(state_path, config)]
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     with hydra.initialize_config_dir(version_base=None, config_dir=str(src / "config/eval")):
         cfg = hydra.compose(config_name="hyperbolic_cube", overrides=[
-            "policy=p01/public", "solver.device=cuda", f"seed={args.seed}",
+            f"policy={policy}", "solver.device=cuda", f"seed={args.seed}",
             f"eval.num_eval={args.count}"])
     cfg.output.filename = str(out / "author.txt")
     require(cfg.checkpoint.strict and cfg.checkpoint.force_rebuild, "checkpoint mode")
@@ -125,7 +158,7 @@ def main():
     original = ev.evaluate_from_dataset_with_progress
 
     def instrumented(world, dataset, **kwargs):
-        return audit(ev, original, world, dataset, out, args.seed, **kwargs)
+        return audit(ev, original, world, dataset, out, args.seed, weight=weight, **kwargs)
 
     ev.evaluate_from_dataset_with_progress = instrumented
     try:

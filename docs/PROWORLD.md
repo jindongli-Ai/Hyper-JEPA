@@ -38,6 +38,8 @@ python tools/proworld_weights.py downloads/proworld-26eef828/lewm_hyperbolic_epo
 
 ## P01 · 用作者模型在 CUDA 上评估
 
+**Cube Expert 已完成。** 单个公开权重在三组评估中成功 122/150，初始未达标子集成功 66/93。见[逐组结果与适用范围](EXPERIMENTS.md#p01-最终结果)。公开配置的复核与论文三种子独立训练分开记录。
+
 该 NPZ 只保存数值。使用包内 `train_hyperbolic.py` 的原始构造函数和默认配置重建网络。检查点没有任务名与训练种子，也没有快照新版的两个属性 `tangent_stabilization`、`trm_metric`，沿用公开默认值。不要直接反序列化第三方模型对象。
 
 **前向已验证。** A800 上用 [probe](../tools/proworld_probe.py) 核对 310/310 个键、形状、类型与加载后的张量值。用两张合成输入图与 8 条候选动作验证原模型的 `get_cost`，包含起点的预测双曲表示形状为 `[1, 8, 6, 193]`。相同动作得到相同代价，全部代价有限，范围为 1.3526 至 5.0994。这里只检查模型能否正常计算。
@@ -66,6 +68,17 @@ done
 
 [评估审计](../tools/proworld_cube.py) 直接调用包内 `eval_hyperbolic.py`，采用 `hyperbolic_cube` 默认值，指定 CUDA、数值权重、种子和输出位置。保留作者 CEM 的批量 1，避免改变随机数分配。读取每步的模拟器状态，检查起始关节位置、速度、目标位置及四元数，核对 4 cm 距离条件与终止信号。保留 `cases.npz`、`audit.json`、`author.txt`，仅在作者脚本返回且核验通过后写入 `DONE`。记录与结果见[实验台账](EXPERIMENTS.md#p01--作者公开版本的-cube-s-复核)。
 
+### 独立检查抽样和回放
+
+[复查工具](../tools/proworld_verify.py) 从 HDF5 的轨迹长度与偏移独立构建候选行，按相同种子重建清单。第一条命令重放每个窗口的 24 步示范，首次到达即停止。第二条需要三组正式评估都已完成，逐行检查抽样和物理状态，从距离轨迹重算首次成功时间、总成功数和初始未达标子集，并与作者日志对照。
+
+```bash
+h5="$STABLEWM_HOME/ogbench/cube_single_expert.h5"
+python tools/proworld_verify.py --h5 "$h5" --replay
+python tools/proworld_verify.py --h5 "$h5" --split
+python tools/proworld_verify.py --h5 "$h5" --results eval/p01
+```
+
 ## P02 和 P03 · 训练通路与预算
 
 沿用上述环境和数据，使用 [训练启动脚本](../tools/proworld_train.py)。单卡短跑实测使用原入口加显式配置路径和相同的训练参数。脚本将这些操作整理成命令，调整了 Hydra 日志目录，为每个进程选择设备，拒绝覆盖旧目录。每次使用新名称。四卡命令在单节点 4 张可用 GPU 上运行。
@@ -79,3 +92,20 @@ python -m torch.distributed.run --standalone --nproc_per_node=4 \
 - 设定 Lightning 和作者配置种子 42，保留每卡 128、默认优化器、调度器类型和损失。用单个完整 HDF5 关闭分片解析，读取 6 帧。用 GPU 和 bf16 混合精度，关闭在线日志，单进程显存分配上限默认为设备的 29%。通过参数可以按硬件调整。短跑限制训练步数和验证批数，会影响调度进度，不能拿来评测论文。
 - 核对 `lewm_hyperbolic_losses.txt` 的训练、验证记录及全局步数。用 `torch.load(..., weights_only=True, map_location="cpu")` 读取本次生成的 `*_state.ckpt` 的 `state_dict`。其中 `projector.net.1.num_batches_tracked` 每训练批加 1，`pred_proj.net.1.num_batches_tracked` 每批加 4。验证阶段不累加。计数器统计的是前向调用，存在梯度累积或跳过更新时不能直接等同于优化器步数。
 - 包内未附公开权重对应的运行配置。按当前假设，四卡每进程 128 的更新预算与检查点计数相符。不同数据量、进程数或批量也可能给出相同计数。只有获取或验证训练设置后才能评价复现的一致程度。
+
+## P04 · 第一次从零重训
+
+先核实没有同名作业且 GPU 与存储资源足够。使用与评估一致的依赖版本，在隔离目录完整运行原始训练日程。该命令一次只运行训练种子 42。
+
+```bash
+python -m torch.distributed.run --standalone --nproc_per_node=4 \
+  tools/proworld_train.py --src "$src" --name p04_seed42 --full --workers 2
+```
+
+完整模式不加载作者权重，保留原训练函数、损失、批量和 100 轮调度。启动器添加进度记录回调，检查每轮 3,023 批及剩余磁盘。训练日志位于 `$STABLEWM_HOME/p04_seed42/progress.jsonl`。该启动器拒绝覆盖现有目录，不会自动恢复。中断时先保留并核查 `lewm_hyperbolic_weights.ckpt` 的全局步数、轮次、优化器和调度器状态。不要将日志中的早期训练损失解释成最终成功率。
+
+训练正常结束后，使用下面的命令加载本次重训的最后一轮。实验机已安排后续评估，接手时先查进程及完成标记。新入口检查 100 轮、302,300 步、训练配置、310 个张量的有限性和两个计数器。只接受便携状态文件，禁止回落到公开权重、其他轮次或对象检查点。已测试未完成训练时拒绝加载。完整权重的评估尚待训练结束。
+
+```bash
+python tools/proworld_cube.py --src "$src" --trained42 --seed 42 --count 50 --out eval/p04/eval42
+```

@@ -2,7 +2,12 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.4 · 2027-01-01
+## v0.5.5 · 2027-01-01
+
+- [P01 结果](docs/EXPERIMENTS.md#p01-最终结果)已核实。作者公开权重在 Cube Expert 的三组评估共成功 122/150，初始未达标子集 66/93。[复查工具](tools/proworld_verify.py)核实 7,500 个环境步、示范回放与 P02 重建划分中的帧重合。
+- 四卡短跑修正依赖版本后通过。为[训练入口](tools/proworld_train.py)增加版本检查、完整日程与进度记录，启动 P04 种子 42 从零训练。未完成论文的三次独立训练及 Scene 复现。
+
+## [v0.5.4](https://github.com/jindongli-Ai/Hyper-JEPA/commit/ec30c537c342ba8c623b4a1aaa935d653fbd0f6a) · 2027-01-01
 
 - [作者版本复现](docs/PROWORLD.md)已完成 310 个张量的严格加载、原模型前向、Cube Expert 两局预跑和 3 步训练验证。记录真实目标帧、物理复位、初始达标率及权重计数器。新增 CUDA 加载、评估审计、训练检查工具及审计单元测试。已派发三组各 50 局，四卡短跑等待评估结束。完整独立训练尚未开始。
 
