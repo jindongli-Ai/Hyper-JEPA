@@ -19,11 +19,13 @@ GitHub 保存代码、协议和汇总。训练数据、权重、原始日志、�
 
 ## 当前阶段
 
-**2027-01-02 · 先看 [ICML 设计](ICML.md)。** 以下路径相对于 `run/proworld_26eef828`。P04 最近核验至第 10 轮 29,600/302,300 步，第 9 轮验证损失 0.296475。保留原版 4 卡训练和结束后的原版评估。不要另开全量预训练。
+**2027-01-02 · 先看 [ICML 设计](ICML.md)。** 以下路径相对于 `run/proworld_26eef828`。P04 最近核验至第 12 轮 33,400/302,300 步，第 11 轮验证损失 0.282952。保留原版 4 卡训练和结束后的原版评估。不要另开全量预训练。
 
 - P10 读 `p10_shell/queue.log` 末尾 `P10_COMPLETE 50`、`eval50/audit_shell.npy`、`eval50/audit.json`。50 局已完成，结果在[台账](EXPERIMENTS.md#p10-结果)。两局自检独立保留。
 - P11 读 `p11_caps/summary.json`、`queue.log` 中的 `P11_COMPLETE`。已核查无坏样本或顺移重试。公开入口显式禁止邻近样本替换并打印索引摘要。实际运行用紧凑脚本，未输出该摘要。
-- **先查 P12。** 有效队列为 `p12_shift_c/queue.log`。两局首段通过，50 局已启动。核对 `P12_COMPLETE 50`、`eval50/shift.json`、`eval50/audit.json` 和 `eval50/cases.npz`。单有 `DONE` 只表示原版流程跑完。记录两份覆盖、未达标子集、起点重建偏差、首段和整段逐步一致数。前两次 `p12_shift` 与 `p12_shift_b` 都因第二段的严格复现差异停止，不可拼到 50 局。若首段覆盖少于 40/50，先对齐录像和仿真渲染，不用离线角宽改控制器。
+- P12 已核对 `p12_shift_c/queue.log` 的 `P12_COMPLETE 50`、`eval50/shift.json`、`eval50/audit.json` 和 `eval50/cases.npz`。首段一致 50/50，全程一致 29/50。两个误差头只覆盖 2/50，停用其控制方案。前两次 `p12_shift` 与 `p12_shift_b` 为自检记录，不可拼到 50 局。
+- P14 的 `p14_domain/domain.npz` 已齐，`D14_DONE` 后退出码 0。原版搜索相对同起点专家重放误差为 10.75 倍。先读 [P14 结果](EXPERIMENTS.md#p14-结果)，再读 [复现命令](PROWORLD.md#p14-至-p17-误差来源)。
+- P15 的 `p15_commands/queue.log` 检查 `D15_DONE` 以及 `inputs.npz`、`pred.npz`。P16、P17 已排队，均等待该标志。分别检查 `p16_controls/replay.npz` 和 `p17_pool/g00.npz` 至 `g47.npz`、`DONE` 与各自 `queue.log` 的完成行。未完成时先查 PID、写入时间和错误，不要重复派发。
 - `tools/elite_motion.py` 和 `tools/hyper_caps.py` 是固定候选上的参考计算。在新池上先测角误差和动作均值的稳定范围，再决定是否改 CEM 的均值。尚未做闭环替换。
 
 **先跑 Protocol A 主实验，Protocol B 排第二。** 看[实验协议](EXPERIMENTS.md#实验协议)再调度。P04 正是 A 的随机窗口复现，先查该作业和末轮评估，保留原种子、日程与输出目录。冻结基线后从同一版本分别做单模块对照。B 用独立的训练名单、归一化统计、权重与任务清单，待 A 的比较方案确定后再安排。D 系列的整轨迹开发集不作为 B 的结果。
