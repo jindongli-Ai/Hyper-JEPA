@@ -6,6 +6,8 @@
 
 [跨轨迹复核](docs/FOLLOWUP.md) · [规划改进](docs/PLANNER_RESULTS.md) · [初始基线](docs/RESULTS.md) · [试过什么、还没试什么](docs/EXPERIMENTS.md) · [换电脑继续](docs/HANDOFF.md) · [版本记录](CHANGELOG.md)
 
+[ProWorld 复现](docs/PROWORLD.md) · [各篇基线与 H-JEPA 如何划分数据、选取规划任务](docs/BASELINE_SPLITS.md)
+
 ## 一次训练和规划怎么走
 
 1. **预测下一块。** 按整条轨迹划分训练和开发集。视觉 Transformer 编码最近三帧，预测器根据每块 5 步动作，预测下一块的 192 维特征。

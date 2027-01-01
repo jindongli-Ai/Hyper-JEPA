@@ -2,7 +2,12 @@
 
 版本号写在提交标题里。完整历史见 [main 提交记录](https://github.com/jindongli-Ai/Hyper-JEPA/commits/main/)。这里记录每次改变研究判断的证据。
 
-## v0.5.5 · 2027-01-01
+## v0.5.6 · 2027-01-01
+
+- 逐项核对 [ProWorld 表 1 各篇基线、GeoWorld 与 H-JEPA](docs/BASELINE_SPLITS.md)的原文和公开实现，分别记录训练与验证划分、规划任务来源和证据限制。LeWM 与 Sub-JEPA 的默认代码随机划分窗口，H-JEPA 的 Cube 则按完整轨迹留出最后 200 条。
+- 结合 P02 重建的训练索引说明 P04 的适用范围。本次只更新文档，未改变训练或评估。
+
+## [v0.5.5](https://github.com/jindongli-Ai/Hyper-JEPA/commit/af11f58449403383eaf39b4001c48ad7423b0755) · 2027-01-01
 
 - [P01 结果](docs/EXPERIMENTS.md#p01-最终结果)已核实。作者公开权重在 Cube Expert 的三组评估共成功 122/150，初始未达标子集 66/93。[复查工具](tools/proworld_verify.py)核实 7,500 个环境步、示范回放与 P02 重建划分中的帧重合。
 - 四卡短跑修正依赖版本后通过。为[训练入口](tools/proworld_train.py)增加版本检查、完整日程与进度记录，启动 P04 种子 42 从零训练。未完成论文的三次独立训练及 Scene 复现。
