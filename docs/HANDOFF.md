@@ -19,14 +19,15 @@ GitHub 保存代码、协议和汇总。训练数据、权重、原始日志、�
 
 ## 当前阶段
 
-**2027-01-02 · 先看 [ICML 设计](ICML.md)。** 以下路径相对于 `run/proworld_26eef828`。P04 最近核验至第 12 轮 33,400/302,300 步，第 11 轮验证损失 0.282952。保留原版 4 卡训练和结束后的原版评估。不要另开全量预训练。
+**2027-01-02 · 先看 [ICML 设计](ICML.md)。** 以下路径相对于 `run/proworld_26eef828`。P04 最近核验至第 12 轮 35,200/302,300 步，第 11 轮验证损失 0.282952。四卡连续十次采样平均利用率 98.1%、99.7%、82.5%、100%。这是当次快照。保留原版 4 卡训练和结束后的原版评估。不要另开全量预训练。
 
 - P10 读 `p10_shell/queue.log` 末尾 `P10_COMPLETE 50`、`eval50/audit_shell.npy`、`eval50/audit.json`。50 局已完成，结果在[台账](EXPERIMENTS.md#p10-结果)。两局自检独立保留。
 - P11 读 `p11_caps/summary.json`、`queue.log` 中的 `P11_COMPLETE`。已核查无坏样本或顺移重试。公开入口显式禁止邻近样本替换并打印索引摘要。实际运行用紧凑脚本，未输出该摘要。
 - P12 已核对 `p12_shift_c/queue.log` 的 `P12_COMPLETE 50`、`eval50/shift.json`、`eval50/audit.json` 和 `eval50/cases.npz`。首段一致 50/50，全程一致 29/50。两个误差头只覆盖 2/50，停用其控制方案。前两次 `p12_shift` 与 `p12_shift_b` 为自检记录，不可拼到 50 局。
-- P14 的 `p14_domain/domain.npz` 已齐，`D14_DONE` 后退出码 0。原版搜索相对同起点专家重放误差为 10.75 倍。先读 [P14 结果](EXPERIMENTS.md#p14-结果)，再读 [复现命令](PROWORLD.md#p14-至-p17-误差来源)。
-- P15 的 `p15_commands/queue.log` 检查 `D15_DONE` 以及 `inputs.npz`、`pred.npz`。P16、P17 已排队，均等待该标志。分别检查 `p16_controls/replay.npz` 和 `p17_pool/g00.npz` 至 `g47.npz`、`DONE` 与各自 `queue.log` 的完成行。未完成时先查 PID、写入时间和错误，不要重复派发。
-- `tools/elite_motion.py` 和 `tools/hyper_caps.py` 是固定候选上的参考计算。在新池上先测角误差和动作均值的稳定范围，再决定是否改 CEM 的均值。尚未做闭环替换。
+- P14 的 `p14_domain/domain.npz` 已齐，`D14_DONE` 后退出码 0。原版搜索相对同起点专家重放误差为 10.75 倍。先读 [P14 结果](EXPERIMENTS.md#p14-结果)，再读 [复现命令](PROWORLD.md#p14-至-p21-误差来源)。
+- P15 至 P17 完成。读 `p15_commands/inputs.npz`、`pred.npz`、`p16_controls/replay.npz` 和 `p17_pool/g00.npz` 至 `g47.npz`、`DONE` 与各自 `queue.log`。P15 与 P12 首段物理距离一致 46/50，命中一致。P16 的裁剪、平滑均未提高首段命中。P17 的 48 个池只有 16 个独立起点。
+- P18 至 P21 完成。读 `p18_prefix/prefix.npz`、`p19_axes/axes.npz`、`p20_joint/joint.npz` 和同目录 `means.npz`。P20 和 P21 共用一个队列，核到 `D21_DONE` 且进程退出码 0。P20 诊断依赖专家指令，P21 事后评分使用未来帧。仅用于分析，不能作为上线输入。各组数字见[实验台账](EXPERIMENTS.md#p20-结果)。
+- **下一项为 [P22](ICML.md#固定回放后的下一项实验)，尚未派发。** 只完成 `tools/proworld_proposal.py` 的 NumPy 参考实现。下次先查 P04，然后复核 P05 的独立求解器噪声入口、提取 P04 训练窗口统计并对照零改动。不要同时改评分或接入 P11 的离线误差头。P13 保留为理论与 CPU 参考计算。
 
 **先跑 Protocol A 主实验，Protocol B 排第二。** 看[实验协议](EXPERIMENTS.md#实验协议)再调度。P04 正是 A 的随机窗口复现，先查该作业和末轮评估，保留原种子、日程与输出目录。冻结基线后从同一版本分别做单模块对照。B 用独立的训练名单、归一化统计、权重与任务清单，待 A 的比较方案确定后再安排。D 系列的整轨迹开发集不作为 B 的结果。
 

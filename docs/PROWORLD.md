@@ -159,7 +159,7 @@ done
 python tools/proworld_confirm.py --base eval/p09/base --variant eval/p09/variant
 ```
 
-## P14 至 P17 误差来源
+## P14 至 P21 误差来源
 
 沿用 [P10 至 P12 的命令](ICML.md#六复现与核验)、公开参数和固定源码，所有任务均单进程独立启动。P04 继续按原计划训练。每个输出目录或结果文件应为新路径。设置同一套 HDF5 过滤器和 EGL 设备映射。P14 和 P15 都依赖 P12，P16 和 P17 依赖 P15 已生成的文件。
 
@@ -172,10 +172,20 @@ python tools/proworld_gap.py --p10 eval/p10/eval50 --p11 p11.json --p12 "$P12_DI
 python tools/proworld_commands.py --src "$src" --out "$P15_DIR" --reference "$P12_DIR"
 python tools/proworld_controls.py --src "$src" --out replay.npz
 python tools/proworld_pool.py --src "$src" --out eval/p17
-python -B -m unittest tools.test_proworld_gap
+python tools/proworld_pool_metrics.py --root eval/p17 --reference "$P12_DIR"
+export P14_NPZ=domain.npz P16_NPZ=replay.npz P18_NPZ=prefix.npz
+python tools/proworld_prefix.py --src "$src" --out "$P18_NPZ"
+python tools/proworld_axes.py --src "$src" --out axes.npz
+export P17_DIR=eval/p17
+python tools/proworld_means.py --src "$src" --out means.npz
+python -B -m unittest tools.test_proworld_gap tools.test_proworld_pool_metrics tools.test_proworld_means
+python -B -m unittest tools.test_proworld_proposal
 ```
 
 - P14 读取同一 HDF5 的 25 条动作和 t 至 t+25 六帧。直接读取原始行可以保留两个 t=172 的起点。仿真目标用 t+24。每次重放前设置 qpos、qvel、目标位置和姿态并更新物理状态。控制器内部状态不能只凭位置和速度保证复现，另测实际偏差。
 - P15 在原版求解器的第一次规划完成后记录 25 个执行步，第 25 步后主动退出评估。它不产出完整 50 步任务成功率。候选只保存第 1、15、30 轮。标准化与 CEM 相同，模拟器接收反归一化后的动作。
 - P16 只执行一次已选计划的变体，不能等同于在搜索期间约束所有候选。P17 各池有 32 条固定候选，16 个不同起点分别用三轮，统计单位仍是起点。轨迹和动作不得公开。
+- P17 先读完 48 个小池并检查顺序。`first` 用原搜索保存的代价，`truth_first` 在事后用真实帧方向按半径 4 重算。`common` 是前 3 名的交集数，分母每轮 48。`score_drift` 为重算预测代价与存档代价的池内最大绝对差再按池平均，包含批大小和数值精度差异。
+- P18 使用 P14、P15、P16，P19 另读 P18 检查两个未交换端点。两者均可与 P17 并行。P18 的 `once` 只有四列，从 t+10 开始。`tf` 从 t+5 开始。P19 的 `E2` 表示在专家的前五步中只换入规划器的第 3 维，`C2` 的替换方向相反。
+- 公开入口 `proworld_axes.py` 顺序执行 P19 和 P20，合并保存两个结果，并按源轨迹重采样。实验机先跑完 P19，选定两维后单独跑 P20。P21 只读 P12、P15 和 P17，保存当前均值、原评分精英均值和事后评分精英均值三组的 25 步距离以及两种更新方向的余弦。
 - 实验机用独立脚本，仓库为分模块的复现入口。汇总值来自实验机，不要求重跑得到逐位相同的浮点结果。尤其需要核对原版首段的实测一致率，不能仅凭相同种子推断后续轨迹一致。

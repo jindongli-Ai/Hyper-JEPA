@@ -4,7 +4,9 @@
 
 我们在 OGBench 上复现 ProWorld，分开研究表示几何、预测误差与规划器选择。当前研究的是模型预测有误差时，CEM 下一轮的动作均值还能否朝同一方向移动。原版训练保持不变。早期跨轨迹进度监督在 D 系列中单独记录。
 
-**[ICML 研究设计、公式推导、对照和停止条件](docs/ICML.md)** · [P10 规划诊断](docs/EXPERIMENTS.md#p10-结果) · [P11 离线校准](docs/EXPERIMENTS.md#p11-离线结果)
+**[ICML 研究设计、公式推导、对照和停止条件](docs/ICML.md)** · [P12 执行动作](docs/EXPERIMENTS.md#p12-正式结果) · [P20 逐维归因](docs/EXPERIMENTS.md#p20-结果) · [P21 规划选择](docs/EXPERIMENTS.md#p21-结果)
+
+**本轮发现**　对相同起点重放原规划动作和专家动作，首段方向误差相差 10.75 倍。仅在前五步把竖直位移和夹爪两维换回专家指令，首块误差下降 79.39%。真实规划没有这些专家指令。裁剪与平滑实际动作均未改善命中。下一步只改[首块采样](docs/ICML.md#固定回放后的下一项实验)，保持训练与评分不变。
 
 [跨轨迹复核](docs/FOLLOWUP.md) · [规划改进](docs/PLANNER_RESULTS.md) · [初始基线](docs/RESULTS.md) · [试过什么、还没试什么](docs/EXPERIMENTS.md) · [换电脑继续](docs/HANDOFF.md) · [版本记录](CHANGELOG.md)
 
