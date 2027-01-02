@@ -28,9 +28,10 @@ def correlate_(eps, rho):
 
 
 class ProposalNoise:
-    def __init__(self, solver, rho):
+    def __init__(self, solver, rho, transform=None):
         self.solver = solver
         self.rho = rho
+        self.transform = transform
         self.draws = self.solves = 0
         self.source_sha = SOURCE_SHA
 
@@ -41,11 +42,14 @@ class ProposalNoise:
         if size != (1, self.solver.num_samples, 5, 25) or kwargs.get("generator") is not self.solver.torch_gen:
             raise RuntimeError("Unexpected CEM random draw")
         self.draws += 1
-        return correlate_(torch.randn(*size, **kwargs), self.rho)
+        eps = torch.randn(*size, **kwargs)
+        if self.transform is not None:
+            return self.transform(eps)
+        return correlate_(eps, self.rho)
 
 
 @contextmanager
-def correlated_sampling(solver, rho):
+def correlated_sampling(solver, rho, *, transform=None):
     from stable_worldmodel.solver import CEMSolver
 
     if type(solver) is not CEMSolver or "solve" in vars(solver) or solver.batch_size != 1:
@@ -56,7 +60,9 @@ def correlated_sampling(solver, rho):
     source = Path(inspect.getfile(original)).read_bytes().replace(b"\r\n", b"\n")
     if hashlib.sha256(source).hexdigest() != SOURCE_SHA:
         raise ValueError("P05 requires the audited stable-worldmodel 0.0.6 solver")
-    noise = ProposalNoise(solver, rho)
+    if transform is not None and rho != 0:
+        raise ValueError("Do not combine AR1 and another proposal transform")
+    noise = ProposalNoise(solver, rho, transform)
     local = FunctionType(original.__code__, dict(original.__globals__, torch=noise),
                          original.__name__, original.__defaults__, original.__closure__)
 
@@ -67,7 +73,8 @@ def correlated_sampling(solver, rho):
         if noise.draws - before != self.n_envs * self.n_steps:
             raise RuntimeError("Unexpected candidate draw count")
         noise.solves += 1
-        print("AR1", noise.rho, "solves", noise.solves, "draws", noise.draws, flush=True)
+        label = "AR1" if transform is None else "P22"
+        print(label, noise.rho, "solves", noise.solves, "draws", noise.draws, flush=True)
         return result
 
     solver.solve = MethodType(solve, solver)

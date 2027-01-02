@@ -189,3 +189,25 @@ python -B -m unittest tools.test_proworld_proposal
 - P18 使用 P14、P15、P16，P19 另读 P18 检查两个未交换端点。两者均可与 P17 并行。P18 的 `once` 只有四列，从 t+10 开始。`tf` 从 t+5 开始。P19 的 `E2` 表示在专家的前五步中只换入规划器的第 3 维，`C2` 的替换方向相反。
 - 公开入口 `proworld_axes.py` 顺序执行 P19 和 P20，合并保存两个结果，并按源轨迹重采样。实验机先跑完 P19，选定两维后单独跑 P20。P21 只读 P12、P15 和 P17，保存当前均值、原评分精英均值和事后评分精英均值三组的 25 步距离以及两种更新方向的余弦。
 - 实验机用独立脚本，仓库为分模块的复现入口。汇总值来自实验机，不要求重跑得到逐位相同的浮点结果。尤其需要核对原版首段的实测一致率，不能仅凭相同种子推断后续轨迹一致。
+
+## P22 首块采样复现
+
+沿用 P01 公开权重、P04 的配置与数据环境、P10 物理对照和 P11 离线头。P11 只记录误差。先确认新输出目录，设好 `STABLEWM_HOME`、`MUJOCO_GL` 和设备映射。整套流程在原训练之外运行。一次只启动一组，前一组完成才继续。
+
+```bash
+set -e
+python tools/proworld_ar1.py
+python tools/proworld_p22.py fit --src "$src" --root eval/p22
+for trial in identity/2 identity/50 separate/50 joint/50
+do
+  python tools/proworld_p22.py run --src "$src" --root eval/p22 \
+    --mode "${trial%/*}" --count "${trial#*/}" --reference eval/p10 --heads p11.json
+done
+python tools/proworld_p22_pair.py --base eval/p01/eval42 --p05 eval/p05/eval42 \
+  --separate eval/p22/separate/eval50 --joint eval/p22/joint/eval50 --p12 eval/p12/eval50
+python -B -m unittest tools.test_proworld_p22 tools.test_proworld_p22_pair tools.test_proworld_proposal
+```
+
+训练窗口按每条轨迹 172 个起点编号，原始行按每条轨迹 201 行编号。使用 `1 - cfg.train_split` 和作者的随机划分函数。读取首五个连续动作，排成 z、夹爪交错的十维向量。拟合矩阵见[研究设计](ICML.md#固定回放后的下一项实验)。只对首块标准噪声右乘 Cholesky 因子的转置，不改变随机数消耗。恒等组第一批噪声须逐位不变。每个评估进程的 PyTorch 分配上限为单卡显存的 29%，此上限不含模拟器等外部开销。
+
+各组保留 `planner.json`、`shift.json`、原版审计和独立的 `P22_OK`。恒等组检查每个窗口前 25 步的距离差不超过 1 微米且逐步终止标记相同。全程另报一致数。若恒等组未通过，保留失败目录并先查重跑偏差。评分时以 P01 为预定参照，另报 P05 和分组对照。不得将重复跑的 50 局当作新任务。实验机为独立脚本，公开入口增加了矩阵、训练名单与完成标记核验。

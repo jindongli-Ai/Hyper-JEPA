@@ -4,7 +4,7 @@ Use a separate process per run. DOWNSTREAM files inside --out are private.
 The P01 DONE flag alone does not certify P12. Look for shift.json.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -62,7 +62,7 @@ def verify(out, reference):
 
 
 @contextmanager
-def observer(ev, heads, n, out, state):
+def observer(ev, heads, n, out, state, *, sampling=None):
     import torch
 
     load, original = ev.load_policy_model, ev.evaluate_from_dataset_with_progress
@@ -129,7 +129,9 @@ def observer(ev, heads, n, out, state):
 
         world.step, world.envs.step = tick, act
         try:
-            result = original(world, dataset, **kw)
+            ctx = nullcontext() if sampling is None else sampling(world.policy.solver)
+            with ctx:
+                result = original(world, dataset, **kw)
             # No extra inference while CEM is still in the loop.
             check(dataset)
             return result
@@ -145,12 +147,8 @@ def observer(ev, heads, n, out, state):
         ev.evaluate_from_dataset_with_progress = original
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    for field in ("src", "out", "heads", "reference"):
-        parser.add_argument("--" + field, type=Path, required=True)
-    parser.add_argument("--count", type=int, required=True, choices=(2, 50))
-    args = parser.parse_args()
+def evaluate(args, *, sampling=None):
+    """Run the same physical audit and P12 observations with optional sampling."""
     state = {}
     heads = json.loads(args.heads.read_text())
     argv, old_path = sys.argv, sys.path[:]
@@ -164,7 +162,7 @@ def main():
                      "P01 and P11 weights")
         sys.argv = [argv[0], "--src", str(args.src), "--seed", "42",
                     "--count", str(args.count), "--out", str(args.out)]
-        with observer(ev, heads, args.count, args.out, state):
+        with observer(ev, heads, args.count, args.out, state, sampling=sampling):
             cube.main()
     finally:
         sys.argv, sys.path[:] = argv, old_path
@@ -172,7 +170,16 @@ def main():
     state["result"].update(verify(args.out, args.reference))
     with (args.out / "shift.json").open("x") as f:
         json.dump(state["result"], f, allow_nan=False)
-    print("P12_COMPLETE", args.count, state["result"])
+    return state["result"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    for field in ("src", "out", "heads", "reference"):
+        parser.add_argument("--" + field, type=Path, required=True)
+    parser.add_argument("--count", type=int, required=True, choices=(2, 50))
+    args = parser.parse_args()
+    print("P12_COMPLETE", args.count, evaluate(args))
 
 
 if __name__ == "__main__":
